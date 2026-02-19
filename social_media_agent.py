@@ -17,6 +17,7 @@ from typing import List
 load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
+
 # Define tools for agent
 
 # Tool: Generate social media content from trnascript
@@ -29,12 +30,10 @@ def generate_content(video_transcript: str, platform: str):
 
     # Generate content
     response = client.responses.create(
-        model='gpt-4o',
-        input=[
-            {"role": "user", "content": f"Here is a new video transcript:\n{video_transcript}\n\n"
-                                        f"Generate a social media post on my {platform} based on that."}
-        ],
-        max_output_tokens=2500
+        model="gpt-4o-mini",
+        input=f"Here is a new video transcript:\n{video_transcript}\n\n"
+              f"Generate a social media post on my {platform} based on that.",
+        max_output_tokens=2500,
     )
 
     return response.output_text
@@ -62,10 +61,65 @@ content_writer_agent = Agent(
 )
 
 
-# Fetch transcript from a youtube video using id
-def get_transcript(video_id: str) -> str:
+# Fetch transcript from a YouTube video using id
+def get_transcript(video_id: str, languages: list = None) -> str:
     """..."""
-    ytt_api = YouTubeTranscriptApi()
-    fetched_transcript = ytt_api.fetch(video_id)
+    if languages is None:
+        languages = ["en"]
 
-    return fetched_transcript
+    try:
+        # Use YouTube transcript API
+        ytt_api = YouTubeTranscriptApi()
+        fetched_transcript = ytt_api.fetch(video_id, languages=languages)
+
+        # Concatenate all the text from snippets in the fetched_transcript
+        transcript_text = ""
+        for snippet in fetched_transcript:
+            transcript_text += snippet.text + " "
+
+        return transcript_text
+
+    except Exception as e:
+        # Handle specific YouTube transcript API exceptions
+        from youtube_transcript_api import (
+            CouldNotRetrieveTranscript,
+            VideoUnavailable,
+            InvalidVideoId,
+            NoTranscriptFound,
+            TranscriptsDisabled
+        )
+
+        if isinstance(e, CouldNotRetrieveTranscript):
+            raise CouldNotRetrieveTranscript
+        elif isinstance(e, VideoUnavailable):
+            raise VideoUnavailable
+        elif isinstance(e, InvalidVideoId):
+            raise InvalidVideoId
+        elif isinstance(e, NoTranscriptFound):
+            raise NoTranscriptFound
+        elif isinstance(e, TranscriptsDisabled):
+            raise TranscriptsDisabled
+        else:
+            raise e
+
+
+# Run the agent
+async def main():
+    """
+        ...
+    """
+    video_id = "zOFxHmjIhvY"
+    transcript = get_transcript(video_id)
+
+    msg = f"Generate a LinkedIn post based on this video transcript: {transcript}"
+
+    # Package input for the agent
+    # input_items = [{"content": msg, "role": "user"}]
+
+    # Run content writer agent
+    result = await Runner.run(content_writer_agent, msg)
+    output = ItemHelpers.text_message_outputs(result.new_items)
+    print("Generated Post:\n", output)
+
+if __name__ == "__main__":
+    asyncio.run(main())
